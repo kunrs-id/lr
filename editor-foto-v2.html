@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Editor Foto Lokal</title>
+<style>
+:root{--bg:#1b1c1f;--p:#26282c;--p2:#34373d;--t:#e8e8ea;--m:#9a9fa8;--a:#3d8bfd;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--t);font:13px system-ui,Segoe UI,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit}
+button,select{background:var(--p2);color:var(--t);border:1px solid #4a4e56;border-radius:4px;padding:4px 8px;cursor:pointer}
+button:hover,select:hover{border-color:var(--a)}
+:focus-visible{outline:2px solid var(--a);outline-offset:1px}
+button.on{background:var(--a);border-color:var(--a);color:#fff}
+#bar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:5px 8px;background:var(--p);border-bottom:1px solid #000}
+.sp{width:1px;height:20px;background:#4a4e56;margin:0 4px}
+.q{display:inline-flex;gap:4px;align-items:center}.q input{width:70px}
+#main{flex:1;display:flex;min-height:0}
+#tools{width:62px;background:var(--p);display:flex;flex-direction:column;gap:4px;padding:5px;overflow:auto}
+#tools button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 0;font-size:16px;line-height:1.1}
+#tools small{font-size:10px;color:inherit}
+#wrap{flex:1;overflow:auto;background:#121315;display:flex;padding:20px}
+#empty{margin:auto;color:var(--m);font-size:15px}
+#stage{display:none;position:relative;margin:auto;flex:none}
+#cv{display:block;width:100%;height:100%;touch-action:none;background:repeating-conic-gradient(#8a8a8a 0 25%,#b4b4b4 0 50%) 0 0/16px 16px}
+#crd{display:none;position:absolute;border:2px dashed #fff;box-shadow:0 0 0 9999px #0009;pointer-events:none}
+#ring{display:none;position:fixed;border:1px solid #fff;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;mix-blend-mode:difference;z-index:9}
+#side{width:270px;background:var(--p);overflow:auto;padding:8px;display:flex;flex-direction:column;gap:6px;border-left:1px solid #000}
+#side h4{margin:8px 0 0;font-size:13px;color:var(--m);font-weight:600}
+#side>label,#adj label{display:block;color:var(--m)}label input[type=range]{width:100%;margin:2px 0}
+output{float:right;color:var(--t)}
+#hint{color:var(--m);min-height:34px}
+.row{display:flex;gap:4px;flex-wrap:wrap}
+#histCv,#ccv{width:100%;background:#111;border:1px solid #000}#ccv{touch-action:none;cursor:crosshair}
+@media(max-width:760px){#main{flex-direction:column}#side{width:100%;height:42%;border-left:0}#tools{flex-direction:row;width:auto}#tools button{min-width:54px}}
+</style></head><body>
+<div id="bar">
+<button id="bOpen">📂 Buka foto</button>
+<select id="fmt" title="Format simpan"><option value="image/jpeg">JPG<option value="image/png">PNG<option value="image/webp">WebP</select>
+<label class="q">Kualitas <input type="range" id="qual" min="30" max="100" value="92"></label><button id="bSave">💾 Simpan</button>
+<span class="sp"></span><button id="bU" title="Urungkan (Ctrl+Z)">↶</button><button id="bR" title="Ulangi (Ctrl+Y)">↷</button>
+<span class="sp"></span><button id="bRot">⟳ 90°</button><button id="bFH" title="Balik horizontal">⇋</button><button id="bFV" title="Balik vertikal">⇅</button><button id="bFree">Putar bebas</button><button id="bRS">Ukuran</button>
+<span class="sp"></span><button id="bOrg" title="Tahan untuk melihat foto asli (atau tombol \)">👁 Asli</button>
+<span class="sp"></span><button id="zo">−</button><span id="zl" style="min-width:42px;text-align:center"></span><button id="zi">＋</button><button id="zf">Pas</button>
+<input type="file" id="fi" accept="image/*" hidden>
+</div>
+<div id="main">
+<div id="tools"></div>
+<div id="wrap"><div id="empty">Buka foto atau seret ke sini (Ctrl+V untuk menempel)</div><div id="stage"><canvas id="cv"></canvas><div id="crd"></div></div></div>
+<div id="side">
+<h4>Alat retouch</h4>
+<div id="hint"></div>
+<label>Ukuran kuas<output id="szo">40</output><input type="range" id="sz" min="4" max="300" value="40"></label>
+<label>Kekuatan<output id="sto">50</output><input type="range" id="st" min="1" max="100" value="50"></label>
+<div class="row"><select id="ratio"><option value="0">Rasio pangkas: bebas<option value="1">1:1<option value="1.3333">4:3<option value="0.75">3:4<option value="1.5">3:2<option value="1.7778">16:9<option value="0.5625">9:16</select><button id="bCrop">Terapkan pangkas</button><button id="bCSrc">Atur sumber klon</button></div>
+<h4>Histogram</h4><canvas id="histCv" width="250" height="56"></canvas>
+<h4>Preset</h4><div class="row" id="prs"></div>
+<h4>Kurva (klik tambah titik, klik ganda hapus)</h4><canvas id="ccv" width="220" height="220"></canvas>
+<div id="adj"></div>
+<button id="bRst">Atur ulang semua penyesuaian</button>
+</div></div>
+<div id="ring"></div>
+<script>
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d',{willReadFrequently:true});return c};
+const cl=c=>{const n=mk(c.width,c.height);n.getContext('2d').drawImage(c,0,0);return n};
+const P0={ex:0,co:0,hi:0,sh:0,te:0,ti:0,sa:0,vi:0,sp:0,vg:0,gr:0,bk:0,gm:100,wh:255},C0=()=>[[0,0],[255,255]];
+let src=null,SW=0,SH=0,pw=0,ph=0,base=null,P={...P0},curve=C0(),U=[],R=[],z=1,tool='clone',cs=null,setSrc=false,drag=null,crop=null,orig=false,rq=0;
+const cx=cv.getContext('2d'),RT=['clone','heal','redeye','blur','sharp','dodge','burn','sat','desat'];
+/* ---------- pipeline penyesuaian ---------- */
+function cLut(){const p=curve.slice().sort((a,b)=>a[0]-b[0]),T=new Float32Array(256);let k=0;
+ for(let i=0;i<256;i++){while(k<p.length-2&&i>p[k+1][0])k++;const a=p[k],b=p[k+1],t=b[0]===a[0]?0:(i-a[0])/(b[0]-a[0]);T[i]=Math.min(255,Math.max(0,a[1]+(b[1]-a[1])*Math.min(1,Math.max(0,t))))}
+ for(let n=0;n<2;n++){const o=T.slice();for(let i=0;i<256;i++){const w=Math.min(8,i,255-i);let s=0;for(let j=-w;j<=w;j++)s+=o[i+j];T[i]=s/(2*w+1)}}return T}
+function lut(){const C=cLut(),T=new Uint8ClampedArray(256);for(let i=0;i<256;i++){let v=Math.min(1,Math.max(0,(i-P.bk)/Math.max(1,P.wh-P.bk)));T[i]=C[Math.round(Math.pow(v,100/P.gm)*255)]}return T}
+function proc(d,w,h,T){const{ex,co,hi,sh,te,ti,sa,vi,sp,vg,gr}=P,e=Math.pow(2,ex/50),cf=1+co/100,rm=1+te/250,bm=1-te/250,gg=1-ti/250,s1=1+sa/100,mx=w/2,my=h/2,md=mx*mx+my*my,q=v=>v<0?0:v>255?255:v|0;
+ for(let i=0,p=0;i<d.length;i+=4,p++){let r=d[i]*rm*e,g=d[i+1]*gg*e,b=d[i+2]*bm*e;
+  if(hi||sh){const u=Math.min(1,Math.max(0,(r*.3+g*.59+b*.11)/255)),k=(hi*u*u+sh*(1-u)*(1-u))*.45;r+=k;g+=k;b+=k}
+  if(co){r=(r-128)*cf+128;g=(g-128)*cf+128;b=(b-128)*cf+128}
+  r=T[q(r)];g=T[q(g)];b=T[q(b)];
+  if(sa||vi){const l=r*.3+g*.59+b*.11,a=Math.max(r,g,b),f=s1*(1+vi/100*(1-(a?(a-Math.min(r,g,b))/a:0)));r=l+(r-l)*f;g=l+(g-l)*f;b=l+(b-l)*f}
+  if(vg){const x=p%w-mx,y=((p/w)|0)-my,u=(x*x+y*y)/md,f=1-vg/100*u*u;r*=f;g*=f;b*=f}
+  if(gr){const n=(Math.random()-.5)*gr;r+=n;g+=n;b+=n}
+  d[i]=r;d[i+1]=g;d[i+2]=b}
+ if(sp>0){const o=new Uint8ClampedArray(d),a=sp/100*.7,W4=w*4;for(let y=1;y<h-1;y++)for(let x=1,i=(y*w+1)*4;x<w-1;x++,i+=4)for(let c=0;c<3;c++){const k=i+c;d[k]=o[k]+a*(4*o[k]-o[k-4]-o[k+4]-o[k-W4]-o[k+W4])}}}
+function drawHist(d){const hc=histCv.getContext('2d'),B=[0,1,2].map(()=>new Uint32Array(256));for(let i=0;i<d.length;i+=16){B[0][d[i]]++;B[1][d[i+1]]++;B[2][d[i+2]]++}
+ const m=Math.max(1,...B.map(a=>Math.max(...a.slice(1,255))));hc.clearRect(0,0,250,56);hc.globalCompositeOperation='lighter';
+ ['rgba(255,70,70,.8)','rgba(70,220,70,.8)','rgba(70,130,255,.8)'].forEach((c,k)=>{hc.fillStyle=c;for(let i=0;i<256;i++)hc.fillRect(i*250/256,56,1,-Math.min(56,B[k][i]/m*56))});hc.globalCompositeOperation='source-over'}
+/* ---------- pratinjau ---------- */
+function mkPv(){const s=Math.min(1,1600/Math.max(SW,SH));pw=Math.max(1,Math.round(SW*s));ph=Math.max(1,Math.round(SH*s));const t=mk(pw,ph),g=t.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(src,0,0,pw,ph);base=g.getImageData(0,0,pw,ph);if(cv.width!==pw)cv.width=pw;if(cv.height!==ph)cv.height=ph}
+function refresh(){if(!base)return;const im=new ImageData(new Uint8ClampedArray(base.data),pw,ph);if(!orig)proc(im.data,pw,ph,lut());cx.putImageData(im,0,0);drawHist(im.data)}
+const req=()=>{if(!rq)rq=requestAnimationFrame(()=>{rq=0;refresh()})};
+function sz2(){stage.style.width=SW*z+'px';stage.style.height=SH*z+'px';zl.textContent=Math.round(z*100)+'%';if(crop)showCrop()}
+function fit(){z=Math.min(1,(wrap.clientWidth-40)/SW,(wrap.clientHeight-40)/SH);sz2()}
+const setZ=v=>{if(src){z=Math.min(8,Math.max(.05,v));sz2()}};
+function setImg(keep){const same=SW===src.width&&SH===src.height;SW=src.width;SH=src.height;empty.style.display='none';stage.style.display='block';mkPv();if(keep&&same)sz2();else fit();sync();drawCurve();refresh()}
+function load(f){if(!f||!f.type.startsWith('image/'))return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);src=mk(im.naturalWidth,im.naturalHeight);src.getContext('2d').drawImage(im,0,0);U=[];R=[];P={...P0};curve=C0();cs=null;hideCrop();setImg()};im.src=u}
+/* ---------- riwayat (copy-on-write: src tidak diubah di tempat kecuali salinan baru) ---------- */
+const cc2=()=>curve.map(a=>[...a]),snap=()=>({s:src,p:{...P},c:cc2()});
+const push=()=>{if(!src)return;U.push(snap());if(U.length>12)U.shift();R=[]};
+const rs=e=>{src=e.s;P={...e.p};curve=e.c;hideCrop();setImg(1)};
+const undo=()=>{if(U.length){R.push(snap());rs(U.pop())}},redo=()=>{if(R.length){U.push(snap());rs(R.pop())}};
+/* ---------- slider ---------- */
+const M={ex:['Eksposur',-100,100],co:['Kontras',-100,100],hi:['Sorotan',-100,100],sh:['Bayangan',-100,100],te:['Suhu',-100,100],ti:['Tint',-100,100],sa:['Saturasi',-100,100],vi:['Vibrance',-100,100],sp:['Ketajaman',0,100],vg:['Vinyet',-100,100],gr:['Grain',0,100],bk:['Hitam (input)',0,250],gm:['Gamma',20,300],wh:['Putih (input)',5,255]},AD={};
+[['Cahaya','ex co hi sh'],['Warna','te ti sa vi'],['Detail dan efek','sp vg gr'],['Level','bk gm wh']].forEach(([t,ks])=>{const h=document.createElement('h4');h.textContent=t;adj.append(h);
+ ks.split(' ').forEach(k=>{const[n,a,b]=M[k],d=document.createElement('label');d.innerHTML=`${n}<output></output><input type="range" min="${a}" max="${b}">`;const i=d.querySelector('input'),o=d.querySelector('output');AD[k]=[i,o];
+  i.onpointerdown=i.onkeydown=()=>push();i.oninput=()=>{P[k]=+i.value;o.textContent=i.value;req()};i.ondblclick=()=>{push();P[k]=P0[k];sync();req()};adj.append(d)})});
+function sync(){for(const k in AD){AD[k][0].value=P[k];AD[k][1].textContent=P[k]}}
+const PR={'Asli':{},'Hitam-putih':{sa:-100,co:15},'Sepia':{sa:-55,te:55,co:10},'Vintage':{sa:-25,te:25,co:-10,vg:35,gr:25,sh:15},'Dramatis':{co:40,hi:-30,sh:25,sa:15,vg:25},'Cerah':{ex:12,sa:20,vi:35,co:10},'Dingin':{te:-40,ti:-5,sa:5},'Hangat':{te:40,sa:10}};
+Object.entries(PR).forEach(([n,v])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{if(!src)return;push();P={...P0,...v};sync();req()};prs.append(b)});
+bRst.onclick=()=>{if(!src)return;push();P={...P0};curve=C0();sync();drawCurve();req()};
+sz.oninput=()=>szo.textContent=sz.value;st.oninput=()=>sto.textContent=st.value;
+/* ---------- kurva ---------- */
+const kc=ccv.getContext('2d');let cd=-1;
+function drawCurve(){kc.clearRect(0,0,220,220);kc.strokeStyle='#3a3d44';kc.beginPath();for(let i=1;i<4;i++){kc.moveTo(i*55,0);kc.lineTo(i*55,220);kc.moveTo(0,i*55);kc.lineTo(220,i*55)}kc.stroke();
+ kc.strokeStyle='#fff';kc.beginPath();cLut().forEach((v,i)=>kc[i?'lineTo':'moveTo'](i*220/255,220-v*220/255));kc.stroke();
+ kc.fillStyle='#3d8bfd';curve.forEach(([x,y])=>{kc.beginPath();kc.arc(x*220/255,220-y*220/255,5,0,7);kc.fill()})}
+const cp=e=>{const r=ccv.getBoundingClientRect();return[Math.min(255,Math.max(0,(e.clientX-r.left)*255/r.width)),Math.min(255,Math.max(0,255-(e.clientY-r.top)*255/r.height))]};
+ccv.onpointerdown=e=>{if(!src)return;ccv.setPointerCapture(e.pointerId);const[x,y]=cp(e);push();cd=curve.findIndex(a=>Math.hypot(a[0]-x,a[1]-y)<14);if(cd<0){curve.push([x,y]);cd=curve.length-1}};
+ccv.onpointermove=e=>{if(cd<0)return;const[x,y]=cp(e);curve[cd]=cd<2?[curve[cd][0],y]:[Math.min(254,Math.max(1,x)),y];drawCurve();req()};
+ccv.onpointerup=()=>cd=-1;
+ccv.ondblclick=e=>{const[x,y]=cp(e),i=curve.findIndex((a,k)=>k>1&&Math.hypot(a[0]-x,a[1]-y)<14);if(i>0){push();curve.splice(i,1);drawCurve();req()}};
+/* ---------- geometri ---------- */
+function geo(fn){if(!src)return;push();src=fn();hideCrop();setImg(1)}
+bRot.onclick=()=>geo(()=>{const t=mk(SH,SW),g=t.getContext('2d');g.translate(SH,0);g.rotate(Math.PI/2);g.drawImage(src,0,0);return t});
+bFH.onclick=()=>geo(()=>{const t=mk(SW,SH),g=t.getContext('2d');g.translate(SW,0);g.scale(-1,1);g.drawImage(src,0,0);return t});
+bFV.onclick=()=>geo(()=>{const t=mk(SW,SH),g=t.getContext('2d');g.translate(0,SH);g.scale(1,-1);g.drawImage(src,0,0);return t});
+bFree.onclick=()=>{if(!src)return;const a=parseFloat(prompt('Sudut putar dalam derajat (positif = searah jarum jam)','0'));if(!a)return;
+ geo(()=>{const r=a*Math.PI/180,c=Math.abs(Math.cos(r)),s=Math.abs(Math.sin(r)),w=Math.ceil(SW*c+SH*s),h=Math.ceil(SW*s+SH*c),t=mk(w,h),g=t.getContext('2d');g.translate(w/2,h/2);g.rotate(r);g.drawImage(src,-SW/2,-SH/2);return t})};
+bRS.onclick=()=>{if(!src)return;const v=(prompt('Ukuran baru (lebar x tinggi)',SW+'x'+SH)||'').match(/(\d+)\s*[x×,]\s*(\d+)/i);if(!v)return;
+ geo(()=>{const t=mk(Math.min(12000,+v[1]),Math.min(12000,+v[2])),g=t.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(src,0,0,t.width,t.height);return t})};
+function showCrop(){crd.style.cssText=`display:block;left:${crop.x*z}px;top:${crop.y*z}px;width:${crop.w*z}px;height:${crop.h*z}px`}
+function hideCrop(){crop=null;crd.style.display='none'}
+function applyCrop(){if(!src||!crop||crop.w<2||crop.h<2)return;const x=Math.round(crop.x),y=Math.round(crop.y),w=Math.max(1,Math.round(crop.w)),h=Math.max(1,Math.round(crop.h));push();const t=mk(w,h);t.getContext('2d').drawImage(src,-x,-y);src=t;hideCrop();setImg(1)}
+bCrop.onclick=applyCrop;bCSrc.onclick=()=>{setTool('clone');setSrc=true;hint.textContent='Klik titik sumber pada foto.'};
+/* ---------- alat retouch ---------- */
+const TL=[['crop','✂','Pangkas'],['clone','⎘','Klon'],['heal','✚','Penyembuh'],['redeye','◉','Mata merah'],['blur','💧','Blur'],['sharp','◭','Tajam'],['dodge','☀','Cerahkan'],['burn','◐','Gelapkan'],['sat','🎨','Warna+'],['desat','◌','Warna−']];
+const HT={crop:'Seret pada foto untuk memilih area, lalu Terapkan pangkas (Enter).',clone:'Alt+klik (atau tombol Atur sumber klon) untuk memilih sumber, lalu lukis di area yang ingin ditimpa.',heal:'Klik atau lukis pada noda atau debu; area diganti dari sekitarnya.',redeye:'Klik pada mata yang merah.',blur:'Lukis untuk memperhalus area.',sharp:'Lukis untuk mempertajam area.',dodge:'Lukis untuk mencerahkan area.',burn:'Lukis untuk menggelapkan area.',sat:'Lukis untuk menambah warna area.',desat:'Lukis untuk mengurangi warna area.'};
+TL.forEach(([k,i,t])=>{const b=document.createElement('button');b.dataset.k=k;b.title=t;b.innerHTML=`<span>${i}</span><small>${t}</small>`;b.onclick=()=>setTool(k);tools.append(b)});
+function setTool(k){tool=k;[...tools.children].forEach(b=>b.classList.toggle('on',b.dataset.k===k));hint.textContent=HT[k];cv.style.cursor=k==='crop'?'crosshair':'none';if(!RT.includes(k))ring.style.display='none'}
+const pt=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*SW/r.width,y:(e.clientY-r.top)*SH/r.height}};
+function dab(g,x,y,r,t,D){const x0=Math.max(0,Math.floor(x-r)),y0=Math.max(0,Math.floor(y-r)),w=Math.min(SW,Math.ceil(x+r))-x0,h=Math.min(SH,Math.ceil(y+r))-y0;if(w<1||h<1)return;
+ const im=g.getImageData(x0,y0,w,h),d=im.data,o=new Uint8ClampedArray(d),S=st.value/100,s=Math.max(1,Math.round(r/5)),q2=r*r;let rd=null;
+ if(t==='clone'||t==='heal'){let ox,oy;
+  if(t==='clone'){if(!D.off)return;ox=D.off.x;oy=D.off.y}
+  else{const rg=D.ref.getContext('2d'),av=(px,py,rad)=>{const a=[0,0,0];let c=0;for(let k=0;k<4;k++){const u=px+Math.cos(k*1.5708)*rad,v=py+Math.sin(k*1.5708)*rad;if(u<0||v<0||u>=SW||v>=SH)continue;const p=rg.getImageData(u|0,v|0,1,1).data;a[0]+=p[0];a[1]+=p[1];a[2]+=p[2];c++}return c?a.map(n=>n/c):null},tg=av(x,y,r*1.3);let best=1e9;
+   for(const[kx,ky]of[[2.6,0],[-2.6,0],[0,2.6],[0,-2.6]]){const qx=x+kx*r,qy=y+ky*r;if(qx-r<0||qy-r<0||qx+r>SW||qy+r>SH)continue;const a=av(qx,qy,r*1.3);if(!a||!tg)continue;const e=Math.abs(a[0]-tg[0])+Math.abs(a[1]-tg[1])+Math.abs(a[2]-tg[2]);if(e<best){best=e;ox=kx*r;oy=ky*r}}
+   if(ox===undefined)return}
+  const sx=Math.round(x0+ox),sy=Math.round(y0+oy);if(sx<0||sy<0||sx+w>SW||sy+h>SH)return;rd=D.ref.getContext('2d').getImageData(sx,sy,w,h).data}
+ const nn=(a,b)=>(Math.min(h-1,Math.max(0,b))*w+Math.min(w-1,Math.max(0,a)))*4;
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){const dx=x0+i-x,dy=y0+j-y,q=1-(dx*dx+dy*dy)/q2;if(q<=0)continue;const f=Math.min(1,q*1.8),k=(j*w+i)*4;
+  if(rd){const a=f*Math.min(1,S*2);for(let c=0;c<3;c++)d[k+c]=o[k+c]+(rd[k+c]-o[k+c])*a;continue}
+  if(t==='redeye'){if(o[k]>60&&o[k]>1.4*Math.max(o[k+1],o[k+2]))d[k]=o[k]+((o[k+1]+o[k+2])*.45-o[k])*Math.min(1,f*S*2);continue}
+  if(t==='sat'||t==='desat'){const gy=o[k]*.3+o[k+1]*.59+o[k+2]*.11,m=1+(t==='sat'?1:-1)*f*S*.4;for(let c=0;c<3;c++)d[k+c]=gy+(o[k+c]-gy)*m;continue}
+  const A=nn(i-s,j),B=nn(i+s,j),Cc=nn(i,j-s),Dd=nn(i,j+s);
+  for(let c=0;c<3;c++){const v=o[k+c],av=(o[A+c]+o[B+c]+o[Cc+c]+o[Dd+c]+v)/5;
+   d[k+c]=t==='blur'?v+(av-v)*f*Math.min(1,S*1.5):t==='sharp'?v+(v-av)*f*S*3:t==='dodge'?v+(255-v)*f*S*.25:v*(1-f*S*.25)}}
+ g.putImageData(im,x0,y0)}
+function stroke(a,b,first){const r=sz.value/2/z,n=first?1:Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/(r/3))),g=src.getContext('2d');
+ for(let k=1;k<=n;k++){const t=first?1:k/n;dab(g,a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,r,tool,drag)}mkPv();req()}
+cv.onpointerdown=e=>{if(!src)return;e.preventDefault();cv.setPointerCapture(e.pointerId);const p=pt(e);
+ if(tool==='crop'){drag={p,crop:1};return}
+ if(tool==='clone'&&(setSrc||e.altKey||!cs)){cs=p;setSrc=false;hint.textContent='Sumber klon diatur. Seret untuk menyalin dari titik itu.';return}
+ push();const old=src;src=cl(old);drag={ref:old,last:p,off:cs?{x:cs.x-p.x,y:cs.y-p.y}:0};stroke(p,p,true)};
+cv.onpointermove=e=>{if(!drag)return;const p=pt(e);
+ if(drag.crop){let w=p.x-drag.p.x,h=p.y-drag.p.y;const q=+ratio.value;if(q)h=Math.sign(h||1)*Math.abs(w)/q;
+  let x=Math.max(0,Math.min(drag.p.x,drag.p.x+w)),y=Math.max(0,Math.min(drag.p.y,drag.p.y+h));w=Math.min(Math.abs(w),SW-x);h=Math.min(Math.abs(h),SH-y);if(q){if(w/h>q)w=h*q;else h=w/q}
+  crop={x,y,w,h};showCrop();return}
+ stroke(drag.last,p);drag.last=p};
+cv.onpointerup=cv.onpointercancel=()=>{drag=null};
+wrap.onpointermove=e=>{if(src&&RT.includes(tool))ring.style.cssText=`display:block;left:${e.clientX}px;top:${e.clientY}px;width:${sz.value}px;height:${sz.value}px`;else ring.style.display='none'};
+wrap.onpointerleave=()=>ring.style.display='none';
+/* ---------- berkas ---------- */
+bOpen.onclick=()=>fi.click();fi.onchange=()=>{load(fi.files[0]);fi.value=''};
+wrap.ondragover=e=>e.preventDefault();wrap.ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])};
+onpaste=e=>load([...e.clipboardData.files][0]);
+bSave.onclick=()=>{if(!src)return;const f=fmt.value,t=mk(SW,SH),g=t.getContext('2d');if(f==='image/jpeg'){g.fillStyle='#fff';g.fillRect(0,0,SW,SH)}g.drawImage(src,0,0);
+ const im=g.getImageData(0,0,SW,SH);proc(im.data,SW,SH,lut());g.putImageData(im,0,0);
+ const a=document.createElement('a');a.download='foto-edit.'+{'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[f];t.toBlob(b=>{a.href=URL.createObjectURL(b);a.click()},f,qual.value/100)};
+bU.onclick=undo;bR.onclick=redo;zi.onclick=()=>setZ(z*1.25);zo.onclick=()=>setZ(z/1.25);zf.onclick=()=>src&&fit();
+bOrg.onpointerdown=()=>{orig=true;refresh()};bOrg.onpointerup=bOrg.onpointerleave=()=>{if(orig){orig=false;refresh()}};
+wrap.onwheel=e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();setZ(z*(e.deltaY<0?1.1:.9))}};
+onkeydown=e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const k=e.key;
+ if(e.ctrlKey||e.metaKey){const l=k.toLowerCase();if(l==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(l==='y'){e.preventDefault();redo()}return}
+ if(k==='Enter')applyCrop();else if(k==='Escape')hideCrop();else if(k==='\\'){orig=true;refresh()}else if(k==='['||k===']'){sz.value=Math.max(4,+sz.value+(k===']'?8:-8));szo.textContent=sz.value}};
+onkeyup=e=>{if(e.key==='\\'){orig=false;refresh()}};
+onresize=()=>{if(src)fit()};
+setTool('clone');sync();drawCurve();
+</script></body></html>
